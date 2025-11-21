@@ -3,23 +3,39 @@ import { AnalysisResult, GestureType } from "../types";
 
 const API_KEY = process.env.API_KEY || '';
 
-// Mock fallback if no API key is present for demo purposes
+// --- Smart Mock Logic for Demo Purposes (When API Key is missing) ---
+
+const mockSmartReply = (text: string): string => {
+  const t = text.toLowerCase();
+  if (t.includes('wifi') || t.includes('internet')) return "The Wi-Fi network is 'BlueBeachGuest' and the password is 'sandytoes2025'.";
+  if (t.includes('pool') || t.includes('swim')) return "The main pool is open from 7:00 AM to 10:00 PM daily. Towels are available poolside.";
+  if (t.includes('food') || t.includes('dinner') || t.includes('breakfast') || t.includes('restaurant') || t.includes('buffet')) return "Breakfast is served 6-10 AM. Dinner buffet starts at 6 PM at The Horizon. Would you like to reserve a table?";
+  if (t.includes('towel') || t.includes('soap') || t.includes('shampoo') || t.includes('amenit')) return "I have notified Housekeeping to bring those items to your room immediately.";
+  if (t.includes('late') || t.includes('checkout')) return "Late checkout is subject to availability. I can request a 1 PM checkout for you at no extra charge.";
+  if (t.includes('taxi') || t.includes('cab') || t.includes('transport')) return "I can arrange a taxi for you. Please let me know your destination and pickup time.";
+  if (t.includes('ac') || t.includes('air') || t.includes('broken') || t.includes('noise')) return "I apologize for the inconvenience. I have dispatched our maintenance team to check your room right away.";
+  
+  return "Thank you for reaching out. I have logged your request and a staff member will assist you shortly.";
+};
+
 const mockAnalyze = (text: string, gesture: GestureType): AnalysisResult => {
   const isPositive = text.toLowerCase().includes('good') || text.toLowerCase().includes('great') || gesture === GestureType.THUMBS_UP;
   return {
     sentimentScore: isPositive ? 0.8 : -0.4,
-    keywords: ['mock', 'analysis', 'demo'],
+    keywords: text.split(' ').slice(0, 3), // simple mock keywords
     suggestedReply: "Thank you for your feedback! We appreciate your visit to Blue Beach Resort.",
     flagPriority: !isPositive
   };
 };
+
+// --- Real API Logic ---
 
 export const analyzeFeedback = async (
   fullText: string,
   gesture: GestureType
 ): Promise<AnalysisResult> => {
   if (!API_KEY) {
-    console.warn("Gemini API Key missing. Using mock analysis.");
+    // console.warn("Gemini API Key missing. Using mock analysis.");
     return new Promise(resolve => setTimeout(() => resolve(mockAnalyze(fullText, gesture)), 1500));
   }
 
@@ -69,7 +85,8 @@ export const analyzeFeedback = async (
 
 export const generateQueryResponse = async (queryText: string): Promise<string> => {
   if (!API_KEY) {
-     return new Promise(resolve => setTimeout(() => resolve("Thank you for your query. A staff member will be with you shortly (Mock AI Response)."), 1000));
+     // Enhanced Mock Response
+     return new Promise(resolve => setTimeout(() => resolve(mockSmartReply(queryText)), 1000));
   }
 
   try {
@@ -77,28 +94,32 @@ export const generateQueryResponse = async (queryText: string): Promise<string> 
     const response = await ai.models.generateContent({
       model: 'gemini-2.5-flash',
       contents: `You are the Concierge AI at Blue Beach Resort, a luxury beachside hotel. 
-      Answer the following guest query professionally, briefly, and helpfully.
-      If it requires physical action (like towels), say you have dispatched a team member.
+      Answer the following guest query professionally, briefly (max 2 sentences), and helpfully.
+      
+      Context:
+      - Wifi: BlueGuest / sandytoes2025
+      - Pool: 7am - 10pm
+      - Breakfast: 6am - 10am
+      - If it requires physical action (like towels, maintenance), say you have dispatched a team member.
       
       Guest Query: "${queryText}"`
     });
-    return response.text || "I have received your request and notified the front desk.";
+    return response.text || mockSmartReply(queryText);
   } catch (e) {
     console.error("AI Query Gen Failed", e);
-    return "Service unavailable. Request logged for manual review.";
+    return mockSmartReply(queryText);
   }
 };
 
 export const getRealTimeSuggestion = async (currentText: string, category: string): Promise<string | null> => {
   if (!currentText || currentText.length < 5) return null;
   
-  // Very simplistic mock for demo speed, real app would debounce call Gemini
   if (!API_KEY) {
     const suggestions = [
-      "Would you like to mention the staff friendliness?",
-      "How was the cleanliness of the room?",
-      "Did you enjoy the view?",
-      "Was the service speed okay?"
+      "Was the staff friendly?",
+      "How was the cleanliness?",
+      "Did you like the view?",
+      "Was the service fast?"
     ];
     return suggestions[Math.floor(Math.random() * suggestions.length)];
   }
@@ -114,6 +135,56 @@ export const getRealTimeSuggestion = async (currentText: string, category: strin
     });
     return response.text;
   } catch {
+    return null;
+  }
+};
+
+export const analyzeImageContent = async (base64Image: string, category: string): Promise<{ caption: string; rating: number; emoji: string } | null> => {
+  if (!API_KEY) {
+    // Mock for missing API key
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    return {
+      caption: "I see a photo! (AI Vision Mock)",
+      rating: 4,
+      emoji: "🙂"
+    };
+  }
+
+  try {
+    const ai = new GoogleGenAI({ apiKey: API_KEY });
+    const response = await ai.models.generateContent({
+      model: 'gemini-2.5-flash',
+      contents: {
+        parts: [
+          { inlineData: { data: base64Image, mimeType: 'image/jpeg' } },
+          { text: `The user uploaded this photo for the hotel category: ${category}. 
+            1. Describe what is in the image in one short sentence (max 10 words).
+            2. Estimate a satisfaction rating from 1 (Angry/Bad) to 5 (Loved it/Perfect).
+            3. Pick one emoji that matches the feeling: 😤, 😕, 😐, 🙂, 😍.
+            
+            Return JSON.` 
+          }
+        ]
+      },
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+             caption: { type: Type.STRING },
+             rating: { type: Type.INTEGER },
+             emoji: { type: Type.STRING }
+          }
+        }
+      }
+    });
+    
+    if (response.text) {
+       return JSON.parse(response.text);
+    }
+    return null;
+  } catch (e) {
+    console.error("Vision analysis failed", e);
     return null;
   }
 };

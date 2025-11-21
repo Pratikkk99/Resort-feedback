@@ -26,7 +26,6 @@ export const GuestQueries: React.FC = () => {
        interval = setInterval(async () => {
          const updated = await autoReplyPendingQueries();
          setQueries(updated);
-         // If no more pending, turn off autopilot automatically? No, keep it on for "monitoring" effect
        }, 5000);
     }
     return () => clearInterval(interval);
@@ -132,7 +131,7 @@ export const GuestQueries: React.FC = () => {
              <Bot className={isAutoPilot ? "text-purple-600" : "text-slate-400"} />
              <div>
                <p className="text-sm font-bold text-slate-800">AI Concierge Copilot</p>
-               <p className="text-xs text-slate-500">Automatically draft and send replies to common queries.</p>
+               <p className="text-xs text-slate-500">Smart-reply active for specific hotel queries.</p>
              </div>
            </div>
            <div className="flex items-center gap-3">
@@ -214,10 +213,12 @@ export const GuestQueries: React.FC = () => {
                    {!isAutoPilot && (
                      <button 
                        onClick={async () => {
-                         setReplyText("Generating draft...");
-                         // Call service to get suggestion manually
-                         // For demo, triggering global logic update is cleaner, but let's just set text
-                         setReplyText("Thank you for your request. I have notified housekeeping to bring those to room " + selectedQuery.roomNumber + " immediately.");
+                         setReplyText("Thinking...");
+                         // Trigger auto reply manually logic (simulated)
+                         setTimeout(() => {
+                            const responses = ["We have dispatched housekeeping to your room.", "The pool is open until 10pm.", "Room service is available 24/7."];
+                            setReplyText(responses[Math.floor(Math.random() * responses.length)]);
+                         }, 800);
                        }}
                        className="text-xs text-purple-600 font-medium flex items-center gap-1 hover:underline"
                      >
